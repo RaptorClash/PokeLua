@@ -1,3 +1,46 @@
+# PokeLua — PKScope Fork
+
+This repository is a fork of [Real96/PokeLua](https://github.com/Real96/PokeLua) that keeps all original scripts **100% unmodified** and adds automated **Gen 3–5 Shiny Hunting Bots** with live integration for **[PKScope](https://github.com/RaptorClash/pkscope)** (desktop emulator support on Windows, macOS, and Linux).
+
+> Full configuration, in-game save setup, multi-instance hunting, and offline CLI fallback are documented in **[`PKSCOPE.md`](./PKSCOPE.md)**.
+
+## PKScope Bot Scripts
+
+| Gen | Emulator | Game | Type | Script |
+| --- | --- | --- | --- | --- |
+| Gen 3 | mGBA | Emerald | Static Soft-Reset | [`Gen 3/mGBA/E_RNG_mGBA_StaticShinyBot_PKScope.lua`](Gen%203/mGBA/E_RNG_mGBA_StaticShinyBot_PKScope.lua) |
+| Gen 3 | mGBA | Emerald | Step-Trigger (Kyogre / Groudon) | [`Gen 3/mGBA/E_RNG_mGBA_StepShinyBot_PKScope.lua`](Gen%203/mGBA/E_RNG_mGBA_StepShinyBot_PKScope.lua) |
+| Gen 3 | mGBA | Emerald | Day-Care Breeding | [`Gen 3/mGBA/E_RNG_mGBA_BreedingShinyBot_PKScope.lua`](Gen%203/mGBA/E_RNG_mGBA_BreedingShinyBot_PKScope.lua) |
+| Gen 4 | DeSmuME | Platinum | Static Soft-Reset | [`Gen 4/DeSmuMe/Pt_RNG_DeSmuMe_StaticShinyBot_PKScope.lua`](Gen%204/DeSmuMe/Pt_RNG_DeSmuMe_StaticShinyBot_PKScope.lua) |
+| Gen 4 | DeSmuME | Platinum | Day-Care Breeding | [`Gen 4/DeSmuMe/Pt_RNG_DeSmuMe_BreedingShinyBot_PKScope.lua`](Gen%204/DeSmuMe/Pt_RNG_DeSmuMe_BreedingShinyBot_PKScope.lua) |
+| Gen 5 | DeSmuME | Black / White | Static Soft-Reset | [`Gen 5/DeSmuMe/BW_RNG_DeSmuMe_StaticShinyBot_PKScope.lua`](Gen%205/DeSmuMe/BW_RNG_DeSmuMe_StaticShinyBot_PKScope.lua) |
+| Gen 5 | DeSmuME | Black / White | Day-Care Breeding | [`Gen 5/DeSmuMe/BW_RNG_DeSmuMe_BreedingShinyBot_PKScope.lua`](Gen%205/DeSmuMe/BW_RNG_DeSmuMe_BreedingShinyBot_PKScope.lua) |
+| Gen 5 | DeSmuME | Black 2 / White 2 | Static Soft-Reset | [`Gen 5/DeSmuMe/B2W2_RNG_DeSmuMe_StaticShinyBot_PKScope.lua`](Gen%205/DeSmuMe/B2W2_RNG_DeSmuMe_StaticShinyBot_PKScope.lua) |
+| Gen 5 | DeSmuME | Black 2 / White 2 | Day-Care Breeding | [`Gen 5/DeSmuMe/B2W2_RNG_DeSmuMe_BreedingShinyBot_PKScope.lua`](Gen%205/DeSmuMe/B2W2_RNG_DeSmuMe_BreedingShinyBot_PKScope.lua) |
+
+## Quick Start & Controls
+
+1. Start **[PKScope Desktop](https://github.com/RaptorClash/pkscope)** (or configure `CLI_PATH` / `DB_DIR` for offline fallback via `pkscope.exe --offline`).
+2. Start the Pokémon ROM in **mGBA** or **DeSmuME**, then load the matching `*_PKScope.lua` script.
+3. The script auto-discovers `server_session.json` (`127.0.0.1:59123`) and syncs encounters, shinies, and optional phases automatically.
+
+| Emulator | Input / Command | Action |
+| --- | --- | --- |
+| **mGBA** (Gen 3) | Key `0` or `toggleBot()` | Start / stop Shiny Bot |
+| **mGBA** (Gen 3) | `listHunts()` | Reload & print PKScope hunts |
+| **mGBA** (Gen 3) | `setHunt(n)` / `setHunt(0)` / `nextHunt()` | Select hunt (`0` = AUTO) or cycle hunts |
+| **mGBA** (Gen 3) | `setDirection("UP"/"DOWN"/"LEFT"/"RIGHT")` | Step direction *(Step Bot)* |
+| **mGBA** (Gen 3) | `setWalkAxis("HORIZONTAL"/"VERTICAL")` | Walking axis *(Breeding Bot)* |
+| **DeSmuME** (Gen 4–5) | Key `9` / `Numpad 9` | Start / stop Shiny Bot |
+| **DeSmuME** (Gen 4–5) | Key `H` | Cycle target hunt (`AUTO` / Hunt `1..N`) |
+| **DeSmuME** (Gen 4–5) | Key `R` | Reload hunt list from PKScope |
+| **DeSmuME** (Gen 4–5) | Key `X` | Toggle walking axis *(Platinum Breeding Bot)* |
+| **DeSmuME** (Gen 4–5) | Keys `1`–`8` | Original PokeLua RNG HUD *(Static Bots)* |
+
+**License:** GNU GPL v3 (see [`LICENSE`](./LICENSE)). All `*_PKScope.lua` scripts are derivative works based on `Real96/PokeLua` and communicate with PKScope strictly as separate processes over localhost HTTP / CLI.
+
+---
+
 # PokeLua
 Useful lua scripts for RNG abusing in Pokémon games.
 

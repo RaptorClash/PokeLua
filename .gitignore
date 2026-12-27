@@ -44,3 +44,8 @@ luac.out
 
 #Save States file
 *.txt
+
+# Local emulator cheat & PKScope runtime files
+*.cheats
+*.cht
+pkscope_shiny_signal.txt
