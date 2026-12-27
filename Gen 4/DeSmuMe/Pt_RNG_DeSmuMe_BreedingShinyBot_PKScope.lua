@@ -508,7 +508,7 @@ local function pkscopeGetSocketMod()
  return sockMod
 end
 
-local function pkscopeRequest(method, path, payloadTable)
+local function pkscopeRequest(method, path, payloadTable, isRetry)
  if not PKSCOPE_CONFIG.ENABLED then return false end
  local host, port, token = pkscopeLoadSession()
  if not token or token == "" then
@@ -546,6 +546,10 @@ local function pkscopeRequest(method, path, payloadTable)
      pkscopeLastError = ""
      if path == "/api/shiny/inc" then pkscopeTotalSynced = pkscopeTotalSynced + 1 end
      return true
+    elseif code == 401 and not isRetry then
+     pkscopeInvalidateSessionCache()
+     pkscopeLog("Token abgelaufen (HTTP 401) -> Lade server_session.json neu und wiederhole Request...")
+     return pkscopeRequest(method, path, payloadTable, true)
     end
     pkscopeLastStatus = statusCode and ("HTTP " .. statusCode) or "ERR"
     pkscopeLastError = tostring(resp and resp:match("^[^\r\n]+") or "empty")
@@ -605,6 +609,10 @@ local function pkscopeRequest(method, path, payloadTable)
   pkscopeLastError = ""
   if path == "/api/shiny/inc" then pkscopeTotalSynced = pkscopeTotalSynced + 1 end
   return true
+ elseif code == 401 and not isRetry then
+  pkscopeInvalidateSessionCache()
+  pkscopeLog("Token abgelaufen (HTTP 401) -> Lade server_session.json neu und wiederhole Request...")
+  return pkscopeRequest(method, path, payloadTable, true)
  end
  if code == 0 then
   pkscopeInvalidateSessionCache()
@@ -635,7 +643,7 @@ local function pkscopePauseActiveHunt()
  return ok
 end
 
-local function pkscopeGet(path)
+local function pkscopeGet(path, isRetry)
  if not PKSCOPE_CONFIG.ENABLED then return false, "", 0 end
  local host, port, token = pkscopeLoadSession()
  if not token or token == "" then
@@ -679,6 +687,9 @@ local function pkscopeGet(path)
      pkscopeLastStatus = "OK"
      pkscopeLastError = ""
      return true, respBody, statusCode
+    elseif statusCode == 401 and not isRetry then
+     pkscopeInvalidateSessionCache()
+     return pkscopeGet(path, true)
     end
     pkscopeLastStatus = statusCode > 0 and ("HTTP " .. tostring(statusCode)) or "ERR"
     return false, respBody, statusCode
@@ -709,10 +720,16 @@ local function pkscopeGet(path)
   pkscopeLastStatus = "OK"
   pkscopeLastError = ""
   return true, respBody or "", code
+ elseif code == 401 and not isRetry then
+  pkscopeInvalidateSessionCache()
+  return pkscopeGet(path, true)
  end
- if code == 0 and path == "/api/shiny/hunts" and PKSCOPE_CONFIG.OFFLINE_CLI_FALLBACK then
-  local okCli, cliBody = pkscopeRunCli("shiny list --json")
-  if okCli then pkscopeLastStatus = "OFFLINE OK"; return true, cliBody, 200 end
+ if code == 0 then
+  pkscopeInvalidateSessionCache()
+  if path == "/api/shiny/hunts" and PKSCOPE_CONFIG.OFFLINE_CLI_FALLBACK then
+   local okCli, cliBody = pkscopeRunCli("shiny list --json")
+   if okCli then pkscopeLastStatus = "OFFLINE OK"; return true, cliBody, 200 end
+  end
  end
  return false, respBody or "", code
 end

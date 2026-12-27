@@ -604,7 +604,7 @@ local function pollPKScopeSockets()
  end
 end
 
-local function pkscopeRequest(method, path, payloadTable)
+local function pkscopeRequest(method, path, payloadTable, isRetry)
  if not PKSCOPE_CONFIG.ENABLED then return false end
 
  local host, port, token = pkscopeLoadSession()
@@ -697,6 +697,12 @@ local function pkscopeRequest(method, path, payloadTable)
        if cur.path == "/api/shiny/inc" then
         pkscopeTotalSynced = pkscopeTotalSynced + 1
        end
+      elseif code == 401 and not isRetry then
+       pkscopeInvalidateSessionCache()
+       cur.closing = true
+       pkscopeLog("Token abgelaufen (HTTP 401) -> Lade server_session.json neu und wiederhole Request...")
+       pkscopeRequest(method, path, payloadTable, true)
+       return
       else
        pkscopeLastStatus = "HTTP " .. statusCode
        pkscopeLastError = cur.buf:match("^[^\r\n]+") or statusCode
@@ -747,6 +753,9 @@ local function pkscopeRequest(method, path, payloadTable)
    pkscopeLastStatus = "OK"
    if path == "/api/shiny/inc" then pkscopeTotalSynced = pkscopeTotalSynced + 1 end
    return true
+  elseif code == 401 and not isRetry then
+   pkscopeInvalidateSessionCache()
+   return pkscopeRequest(method, path, payloadTable, true)
   end
   pkscopeLastStatus = statusCode and ("HTTP " .. statusCode) or "ERR"
   return false
@@ -777,7 +786,7 @@ local function pkscopePauseActiveHunt()
  return ok
 end
 
-local function pkscopeGet(path, onDone)
+local function pkscopeGet(path, onDone, isRetry)
  if not PKSCOPE_CONFIG.ENABLED then
   if onDone then onDone(false, "", 0) end
   return false
@@ -893,6 +902,10 @@ local function pkscopeGet(path, onDone)
    pkscopeLastStatus = "OK"
    pkscopeLastError = ""
    if onDone then onDone(true, respBody, statusCode) end
+  elseif statusCode == 401 and not isRetry then
+   pkscopeInvalidateSessionCache()
+   pkscopeGet(path, onDone, true)
+   return
   else
    pkscopeLastStatus = statusCode > 0 and ("HTTP " .. tostring(statusCode)) or "ERR"
    pkscopeLastError = headers:match("^[^\r\n]+") or "GET failed"
