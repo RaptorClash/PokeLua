@@ -85,6 +85,12 @@ local BOT_CONFIG = {
  -- Kurze Wartezeit nach Laden des Spielstands (Fade-In in Overworld), bevor gelaufen wird
  OVERWORLD_SETTLE_FRAMES = 45,
 
+ -- Frames, in denen nach partyCount >= 1 weiter nur 'A' gedrückt wird (bestätigt "WEITER" im Hauptmenü & Fade-In/Batterie-Popup)
+ CONTINUE_MENU_FRAMES = 120,
+
+ -- Schneller Reset, wenn kurz vor dem 255-Schritt-Check gespeichert wurde und der Check kein Ei erzeugt hat
+ FAST_RESET_ON_MISSED_EGG = true,
+
  -- Frames pro Laufrichtung bevor umgedreht wird
  WALK_LEG_FRAMES = 40,
 
@@ -2081,6 +2087,9 @@ function setWalkAxis(axis)
 end
 
 local botSawNoEgg = false
+local botWalkInitialSteps = -1
+local botMinStepsSeen = 255
+local botSawStepChange = false
 
 local function readDayCareEggSnapshot()
  if not eggPIDPointerAddr or not saveBlock1PointerAddr then
@@ -2103,6 +2112,8 @@ local function readDayCareEggSnapshot()
  local isShiny = shinyType ~= ""
  return true, eggStepsRemaining, eggPID, isShiny, shinyType
 end
+
+local checkExternalShinyStop
 
 local function syncEggToPKScope(eggPID, isShiny, shinyType)
  if eggPID == 0 or eggPID == pkscopeLastSyncedPID then return end
@@ -2206,7 +2217,7 @@ local function describeRawEnemyAddr()
  return string.format("pid=%08X csum=%04X csumOk=%s rawSp=%d", pid, storedChecksum, csumOk and "Y" or "N", rawSp)
 end
 
-local function checkExternalShinyStop()
+checkExternalShinyStop = function()
  if not PKSCOPE_CONFIG.STOP_ALL_INSTANCES_ON_SHINY then return false end
  if botState == "SHINY_FOUND" or botState == "OTHER_SHINY_FOUND" then return true end
  local sig = pkscopeReadShinySignal()
@@ -2287,10 +2298,15 @@ function startBot()
  local dexNumber, pid = readEnemySnapshot()
  local partyCount = partySlotsCounterAddr and emu:read8(partySlotsCounterAddr) or 0
  if partyCount > 6 then partyCount = 0 end
+ local isEggReady, eggStepsRemaining, eggPID = readDayCareEggSnapshot()
  botEnabled = true
  botSawClearedEnemyRAM = (dexNumber == 0 or pid == 0)
- botLastCheckedPID = pid
- botPendingBattlePID = (dexNumber > 0 and pid ~= 0) and pid or 0
+ botSawNoEgg = (not isEggReady or eggPID == 0)
+ botLastCheckedPID = eggPID
+ botPendingBattlePID = (isEggReady and eggPID ~= 0) and eggPID or 0
+ botWalkInitialSteps = eggStepsRemaining or -1
+ botMinStepsSeen = eggStepsRemaining or 255
+ botSawStepChange = false
  botSeedFixedForRun = false
  botRandomBootDelay = math.random(0, BOT_CONFIG.MAX_RANDOM_BOOT_DELAY)
  botASpamMod = math.random(10, 14)
@@ -2301,19 +2317,6 @@ function startBot()
  botShinyFoundTime = ""
  botShinyFoundInfo = ""
  local _, _, axisName = resolveWalkAxisKeys()
- local isEggReady, _, eggPID = readDayCareEggSnapshot()
- botSawNoEgg = (not isEggReady or eggPID == 0)
- botLastCheckedPID = eggPID
- botPendingBattlePID = (isEggReady and eggPID ~= 0) and eggPID or 0
- botSeedFixedForRun = false
- botRandomBootDelay = math.random(0, BOT_CONFIG.MAX_RANDOM_BOOT_DELAY)
- botASpamMod = math.random(10, 14)
- botTimer = 0
- botStartedAt = os.time()
- local existingSig = pkscopeReadShinySignal()
- botSignalIgnoreEpoch = existingSig and existingSig.epoch or 0
- botShinyFoundTime = ""
- botShinyFoundInfo = ""
  local currentSeed = currentSeedAddr and emu:read32(currentSeedAddr) or 1
  if currentSeed == 0 then
   botState = "BOOT"
@@ -2451,7 +2454,7 @@ function runShinyBot()
   botTimer = botTimer + 1
   if partyCount >= 1 and partyCount <= 6 then
    clearBotKeys()
-   botState = "OVERWORLD_WALK"
+   botState = "CONTINUE_MENU"
    botTimer = 0
   elseif botTimer > botRandomBootDelay then
    if BOT_CONFIG.USE_RANDOM_SEED_FIX and not botSeedFixedForRun and currentSeed ~= 0 then
@@ -2471,15 +2474,50 @@ function runShinyBot()
    botTimer = 0
   end
 
+ elseif botState == "CONTINUE_MENU" then
+  botTimer = botTimer + 1
+  if botTimer % botASpamMod < 4 then
+   emu:addKey(C.GBA_KEY.A)
+  else
+   emu:clearKey(C.GBA_KEY.A)
+  end
+  if botTimer > (BOT_CONFIG.CONTINUE_MENU_FRAMES or 120) then
+   clearBotKeys()
+   botWalkInitialSteps = eggStepsRemaining or -1
+   botMinStepsSeen = eggStepsRemaining or 255
+   botSawStepChange = false
+   botState = "OVERWORLD_WALK"
+   botTimer = 0
+  end
+
  elseif botState == "OVERWORLD_WALK" then
   botTimer = botTimer + 1
+  local curSteps = eggStepsRemaining or 0
+  if botWalkInitialSteps < 0 then
+   botWalkInitialSteps = curSteps
+  end
+  if curSteps < botMinStepsSeen then
+   botMinStepsSeen = curSteps
+  end
+  if curSteps ~= botWalkInitialSteps then
+   botSawStepChange = true
+  end
+
   if botSawNoEgg and isEggReady and eggPID ~= 0 and eggPID ~= botLastCheckedPID then
    clearBotKeys()
    botPendingBattlePID = eggPID
    botState = "EGG_CHECK_WAIT"
    botTimer = 0
+  elseif BOT_CONFIG.FAST_RESET_ON_MISSED_EGG and botSawStepChange and botWalkInitialSteps <= 60 and botMinStepsSeen <= 15 and curSteps >= 200 and not isEggReady then
+   clearBotKeys()
+   pkscopeLog(string.format("Ei-Check ohne Ei (Steps: %d -> %d) -> Schneller Reset!", botWalkInitialSteps, curSteps))
+   botState = "SOFT_RESET"
+   botTimer = 0
   else
-   if botTimer <= BOT_CONFIG.OVERWORLD_SETTLE_FRAMES then
+   if not botSawStepChange and botTimer > 180 and (botTimer % 45) < 4 then
+    clearBotKeys()
+    emu:addKey(C.GBA_KEY.A)
+   elseif botTimer <= BOT_CONFIG.OVERWORLD_SETTLE_FRAMES then
     clearBotKeys()
    else
     local dir1, dir2 = resolveWalkAxisKeys()
@@ -2555,6 +2593,9 @@ function runShinyBot()
    botASpamMod = math.random(10, 14)
    botSeedFixedForRun = false
    botSawNoEgg = false
+   botWalkInitialSteps = -1
+   botMinStepsSeen = 255
+   botSawStepChange = false
    botLastCheckedPID = 0
    botPendingBattlePID = 0
    pkscopeLastSyncedPID = 0
@@ -2573,6 +2614,9 @@ function runShinyBot()
     botASpamMod = math.random(10, 14)
     botSeedFixedForRun = false
     botSawNoEgg = false
+    botWalkInitialSteps = -1
+    botMinStepsSeen = 255
+    botSawStepChange = false
     botLastCheckedPID = 0
     botPendingBattlePID = 0
     pkscopeLastSyncedPID = 0
